@@ -1,4 +1,5 @@
 <?php
+
 $isDocker = getenv('DB_HOST') !== false;
 
 $dbHost = $isDocker ? getenv('DB_HOST') : 'localhost';

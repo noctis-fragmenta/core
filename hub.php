@@ -7,19 +7,20 @@
 require_once("./app-access-helper.php");
 if (!session_id()) session_start();
 
-
+	$devbypass = '?dev_bypass=letmein';
 /* ── DB connection ── */
 require_once __DIR__ . '/config/db-connection.php';
 
 	/* ── Require login ── */
 	if (empty($_SESSION['chards_user_id'])) {
-		header('Location: /login.php');
+		header('Location: /login.php' . $devbypass);
 		exit;
 	}
 	chards_require_app_access('hub');
 	$user_id  = (int)$_SESSION['chards_user_id'];
 	$username = $_SESSION['chards_username'] ?? 'Citizen';
 
+	
 	/* ── FETCH USER'S FRAGMENTA ── */
 	$fragmenta_list = [];
 	if ($pdo) {
@@ -558,7 +559,7 @@ require_once __DIR__ . '/config/db-connection.php';
   <!-- Subtle free pack option (shown when user HAS fragmenta) -->
   <div class="hub-free-subtle" style="margin-top:14px">
     <?php if ($free_available): ?>
-      <a href="/pack-opening.php">
+      <a href="/pack-opening.php<?= $devbypass ?>">
         Or open a free pack instead
       </a>
     <?php else: ?>
@@ -579,7 +580,7 @@ require_once __DIR__ . '/config/db-connection.php';
   <div class="hub-section-title">Pack Opening</div>
   <div class="hub-free-prominent">
     <?php if ($free_available): ?>
-      <a href="/pack-opening.php" class="hub-free-btn">
+      <a href="/pack-opening.php<?= $devbypass ?>" class="hub-free-btn">
         ✦ Open a Free Pack
       </a>
       <div class="hub-free-countdown">Your daily pack is ready</div>
@@ -600,12 +601,12 @@ require_once __DIR__ . '/config/db-connection.php';
     <div class="hub-section">
       <div class="hub-section-title">Compendium</div>
       <div class="hub-nav">
-        <a href="/story.php" class="hub-nav-btn">
+        <a href="/storybook.php<?= $devbypass ?>" class="hub-nav-btn">
           <div class="hub-nav-icon">📖</div>
           <div class="hub-nav-label">Story</div>
           <div class="hub-nav-sub">The Fragmenta Chronicles</div>
         </a>
-        <a href="/collection.php" class="hub-nav-btn">
+        <a href="/collection.php<?= $devbypass ?>" class="hub-nav-btn">
           <div class="hub-nav-icon">✦</div>
           <div class="hub-nav-label">Collection</div>
           <div class="hub-nav-sub">Your collected cards</div>

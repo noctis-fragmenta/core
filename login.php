@@ -34,6 +34,7 @@ $fragmenta    = $_SESSION['arc_fragmenta']    ?? null;
 $logged_in    = !empty($_SESSION['chards_user_id']);
 $user_id      = $logged_in ? (int)$_SESSION['chards_user_id'] : null;
 $username     = $logged_in ? ($_SESSION['chards_username'] ?? null) : null;
+$devbypass 	  = '?dev_bypass=letmein'; // Change to '' to remove the Dev Bypass
 
 /* Guard: logged_in with no username means a corrupt/stale session — clear and bounce */
 if ($logged_in && $username === null) {
@@ -48,7 +49,7 @@ $owner_username = $_SESSION['arc_fragmenta_owner'] ?? '';
 /* Safety: scenario F and free should never reach this page
    (landing.php redirects them directly) — but just in case */
 if ($scenario === 'F' || ($logged_in && !$nfc_uid && $scenario === 'free')) {
-    header('Location: /hub.php');
+    header('Location: /hub.php' . $devbypass);
     exit;
 }
 
@@ -791,7 +792,7 @@ $current = $dialogues[$scenario];
   var overlay = document.getElementById('arc-overlay');
   var scenario   = '<?= $scenario ?>';
   var nfcUid     = '<?= htmlspecialchars($nfc_uid ?? '') ?>';
-  var redirectTo = '/hub.php';
+  var redirectTo = '/hub.php' + '<?= $devbypass ?>';
 
   /* ── Open / Close ── */
   function arcOpenPanel() {
@@ -807,7 +808,7 @@ $current = $dialogues[$scenario];
     overlay.classList.remove('open');
     document.body.style.overflow = '';
     setTimeout(function() {
-      var dest = <?= $logged_in ? "'/hub.php'" : "'/frontpage.php'" ?>;
+      var dest = <?= $logged_in ? "'/hub.php" . $devbypass . "'": "'/frontpage.php'" ?>;
       window.location.href = dest;
     }, 450);
   }

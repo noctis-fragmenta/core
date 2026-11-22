@@ -677,9 +677,9 @@ $card_borders = $pack_cards;
     <div id="countdown-sub">Come back soon, Citizen</div>
   </div>
   <div id="end-btns">
-    <a href="/index.php/story" class="end-btn end-btn-story">✦ View Story</a>
-    <a href="/index.php/collection" class="end-btn end-btn-collection">◈ View Collection</a>
-    <a href="/index.php/hub" class="end-btn end-btn-hub">⌂ Return to Hub</a>
+    <a href="/storybook.php" class="end-btn end-btn-story">✦ View Story</a>
+    <a href="/collection.php" class="end-btn end-btn-collection">◈ View Collection</a>
+    <a href="/hub.php" class="end-btn end-btn-hub">⌂ Return to Hub</a>
   </div>
 </div>
 

@@ -47,12 +47,14 @@
 		  radial-gradient(ellipse at 50% 100%, rgba(109,47,214,0.10), transparent 55%);
 	  }
 
-	  canvas#nf-particles{
+	  canvas#nf-crystal{
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
 		display: block;
+		z-index: 1;
+		pointer-events: none;
 	  }
 
 	  .nf-hero{
@@ -72,7 +74,6 @@
 		-webkit-user-drag: none;
 	  }
 
-	  /* Fallback wordmark if no image logo is supplied yet */
 	  .nf-logo-text{
 		font-family: 'Cinzel', serif;
 		font-weight: 600;
@@ -95,7 +96,6 @@
 		color: var(--text-dim);
 	  }
 
-	  /* ---- ARC terminal / login panel ---- */
 	  .nf-terminal{
 		margin-top: 46px;
 		opacity: 0;
@@ -213,7 +213,7 @@
 
 	<div class="nf-stage" id="nf-stage">
 	  <div class="nf-pin">
-		<canvas id="nf-particles"></canvas>
+		<canvas id="nf-crystal"></canvas>
 
 		<div class="nf-hero">
 		  <img class="nf-logo" src="/media/nflogo.png" alt="Noctis Fragmenta">
@@ -235,356 +235,343 @@
 	  </div>
 	</div>
 
-	<script>
-	(function(){
-	  var stage = document.getElementById('nf-stage');
-	  var canvas = document.getElementById('nf-particles');
-	  var ctx = canvas.getContext('2d');
-	  var terminal = document.getElementById('nf-terminal');
-	  var hint = document.getElementById('nf-scroll-hint');
-
-	  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-	  var W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
-
-	  function resize(){
-		W = window.innerWidth;
-		H = window.innerHeight;
-		canvas.width = W * DPR;
-		canvas.height = H * DPR;
-		canvas.style.width = W + 'px';
-		canvas.style.height = H + 'px';
-		ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+	<script type="importmap">
+	{
+	  "imports": {
+		"three": "https://unpkg.com/three@0.160.0/build/three.module.js"
 	  }
-	  resize();
-	  window.addEventListener('resize', resize);
+	}
+	</script>
 
-	  var COUNT = reduceMotion ? 0 : (W < 640 ? 40 : 80);
-	  var particles = [];
+	<script type="module">
+	import * as THREE from 'three';
 
-	  function rand(a, b){ return a + Math.random() * (b - a); }
+	const stage = document.getElementById('nf-stage');
+	const terminal = document.getElementById('nf-terminal');
+	const hint = document.getElementById('nf-scroll-hint');
 
-	  for (var i = 0; i < COUNT; i++){
-		particles.push({
-		  angle: rand(0, Math.PI * 2),
-		  rStart: rand(H * 0.45, H * 0.95),
-		  rTarget: rand(35, 75),
-		  spin: rand(-0.06, 0.06),
-		  size: rand(2, 5),
-		  hueMix: Math.random(),
-		  wobble: rand(0, Math.PI * 2),
-		  wobbleSpeed: rand(0.4, 1.1)
-		});
-	  }
+	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-	  // ---- Crystal: a 3D wireframe gem (hexagonal bipyramid) the particles trace ----
-	  var crystalVerts3D = [
-		{ x: 0, y: -1.6, z: 0 },   // 0: top apex
-		{ x: 0, y: 1.6,  z: 0 }    // 1: bottom apex
-	  ];
-	  var RING_N = 6;
-	  for (var vk = 0; vk < RING_N; vk++){
-		var vAngle = (vk / RING_N) * Math.PI * 2;
-		crystalVerts3D.push({
-		  x: Math.cos(vAngle),
-		  y: 0,
-		  z: Math.sin(vAngle)
-		});
-	  }
-	  // edges: top->ring (6), bottom->ring (6), ring->ring (6) = 18 total, used for the wireframe lines
-	  var crystalEdges = [];
-	  for (var ek = 0; ek < RING_N; ek++){
-		crystalEdges.push([0, 2 + ek]);
-		crystalEdges.push([1, 2 + ek]);
-		crystalEdges.push([2 + ek, 2 + ((ek + 1) % RING_N)]);
-	  }
+	// ---------- Renderer ----------
+	const canvas = document.getElementById('nf-crystal');
+	const renderer = new THREE.WebGLRenderer({
+	  canvas,
+	  antialias: true,
+	  alpha: true,
+	});
+	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+	renderer.setSize(window.innerWidth, window.innerHeight);
 
-	  // 12 triangular faces: 6 upper (top apex + ring edge), 6 lower (bottom apex + ring edge)
-	  // used to render the solid crystal body, not for particle placement
-	  var crystalFaces = [];
-	  for (var fk = 0; fk < RING_N; fk++){
-		crystalFaces.push([0, 2 + fk, 2 + ((fk + 1) % RING_N)]);
-		crystalFaces.push([1, 2 + fk, 2 + ((fk + 1) % RING_N)]);
-	  }
+	// ---------- Scene / camera ----------
+	const scene = new THREE.Scene();
+	const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+	camera.position.set(0, 0, 9);
 
-	  function vecSub(a, b){ return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
-	  function vecCross(a, b){
-		return {
-		  x: a.y * b.z - a.z * b.y,
-		  y: a.z * b.x - a.x * b.z,
-		  z: a.x * b.y - a.y * b.x
-		};
-	  }
-	  function vecNormalize(a){
-		var len = Math.sqrt(a.x * a.x + a.y * a.y + a.z * a.z) || 1;
-		return { x: a.x / len, y: a.y / len, z: a.z / len };
-	  }
-	  function vecDot(a, b){ return a.x * b.x + a.y * b.y + a.z * b.z; }
+	// ---------- Lights ----------
+	scene.add(new THREE.AmbientLight(0x332255, 1.2));
+	const keyLight = new THREE.DirectionalLight(0xccaaff, 2.5);
+	keyLight.position.set(5, 8, 6);
+	scene.add(keyLight);
+	const rimLight = new THREE.DirectionalLight(0x7a3cff, 3.0);
+	rimLight.position.set(-6, -3, -4);
+	scene.add(rimLight);
+	const fillLight = new THREE.PointLight(0x9d6bff, 60, 30);
+	fillLight.position.set(0, 0, 4);
+	scene.add(fillLight);
 
-	  // static per-face normals (model space) — rotated per frame, same as vertices
-	  var crystalFaceNormals = [];
-	  for (var nf = 0; nf < crystalFaces.length; nf++){
-		var fA = crystalVerts3D[crystalFaces[nf][0]];
-		var fB = crystalVerts3D[crystalFaces[nf][1]];
-		var fC = crystalVerts3D[crystalFaces[nf][2]];
-		var faceN = vecNormalize(vecCross(vecSub(fB, fA), vecSub(fC, fA)));
-		crystalFaceNormals.push(faceN);
-	  }
+	// ---------- Crystal geometry (pure bipyramid) ----------
+	const SIDES = 8;
+	const APEX_HEIGHT = 2.2;
+	const RADIUS = 1.2;
 
-	  var LIGHT_DIR = vecNormalize({ x: -0.45, y: -0.85, z: -0.55 }); // fixed key light, upper-left-front
-	  var VIEW_DIR = { x: 0, y: 0, z: -1 };
-	  var HALF_VEC = vecNormalize({ x: LIGHT_DIR.x + VIEW_DIR.x, y: LIGHT_DIR.y + VIEW_DIR.y, z: LIGHT_DIR.z + VIEW_DIR.z });
+	const equator = [];
+	for (let i = 0; i < SIDES; i++) {
+	  const a = (i / SIDES) * Math.PI * 2;
+	  equator.push(new THREE.Vector3(Math.cos(a) * RADIUS, 0, Math.sin(a) * RADIUS));
+	}
+	const topApex = new THREE.Vector3(0, APEX_HEIGHT, 0);
+	const bottomApex = new THREE.Vector3(0, -APEX_HEIGHT, 0);
 
-	  var CAM_TILT = 0.25;          // fixed pitch so we're not viewing it edge-on
-	  var CAM_DIST = 4;            // perspective camera distance in local units
-	  var CRYSTAL_PX = 150;        // apparent size in pixels
+	const baseFaces = [];
+	for (let i = 0; i < SIDES; i++) {
+	  const a = equator[i];
+	  const b = equator[(i + 1) % SIDES];
+	  baseFaces.push([a.clone(), b.clone(), topApex.clone()]);
+	  baseFaces.push([a.clone(), b.clone(), bottomApex.clone()]);
+	}
 
-	  function rotateToCamera(local, yaw){
-		// yaw rotation around Y
-		var x1 = local.x * Math.cos(yaw) + local.z * Math.sin(yaw);
-		var z1 = -local.x * Math.sin(yaw) + local.z * Math.cos(yaw);
-		var y1 = local.y;
+	// Subdivide each base face into 3 -> 36 shards total.
+	const faces = [];
+	baseFaces.forEach((tri) => {
+	  const centroid = new THREE.Vector3()
+		.add(tri[0]).add(tri[1]).add(tri[2]).divideScalar(3);
+	  faces.push([tri[0].clone(), tri[1].clone(), centroid.clone()]);
+	  faces.push([tri[1].clone(), tri[2].clone(), centroid.clone()]);
+	  faces.push([tri[2].clone(), tri[0].clone(), centroid.clone()]);
+	});
 
-		// fixed pitch rotation around X for viewing angle
-		var y2 = y1 * Math.cos(CAM_TILT) - z1 * Math.sin(CAM_TILT);
-		var z2 = y1 * Math.sin(CAM_TILT) + z1 * Math.cos(CAM_TILT);
-		var x2 = x1;
+	// ---------- Crystal group ----------
+	const crystalGroup = new THREE.Group();
+	scene.add(crystalGroup);
 
-		return { x: x2, y: y2, z: z2 };
-	  }
+	const shards = [];
+	const baseMaterial = new THREE.MeshPhysicalMaterial({
+	  color: 0x9a5cff,
+	  emissive: 0x3a1070,
+	  emissiveIntensity: 0.6,
+	  metalness: 0.15,
+	  roughness: 0.15,
+	  transmission: 0.55,
+	  thickness: 0.8,
+	  ior: 1.6,
+	  clearcoat: 1.0,
+	  clearcoatRoughness: 0.15,
+	  flatShading: true,
+	  side: THREE.DoubleSide,
+	  transparent: true,
+	  opacity: 0.6,
+	});
 
-	  function project3D(local, yaw){
-		var cam = rotateToCamera(local, yaw);
-		var factor = CAM_DIST / (CAM_DIST + cam.z);
-		return {
-		  x: cam.x * factor * CRYSTAL_PX,
-		  y: cam.y * factor * CRYSTAL_PX,
-		  depth: cam.z,      // roughly -1.6 (near) .. 1.6 (far)
-		  scale: factor
-		};
-	  }
+	faces.forEach((tri) => {
+	  const centroid = new THREE.Vector3()
+		.add(tri[0]).add(tri[1]).add(tri[2]).divideScalar(3);
 
-	  function smoothstep(edge0, edge1, x){
-		var t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-		return t * t * (3 - 2 * t);
-	  }
+	  const v0 = tri[0].clone().sub(centroid);
+	  const v1 = tri[1].clone().sub(centroid);
+	  const v2 = tri[2].clone().sub(centroid);
 
-	  function lerp(a, b, t){ return a + (b - a) * t; }
-	  function easeOutCubic(t){ return 1 - Math.pow(1 - t, 3); }
-	  function easeInOutCubic(t){
-		return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-	  }
+	  const geo = new THREE.BufferGeometry();
+	  geo.setAttribute('position', new THREE.Float32BufferAttribute([
+		v0.x, v0.y, v0.z,
+		v1.x, v1.y, v1.z,
+		v2.x, v2.y, v2.z,
+	  ], 3));
+	  geo.computeVertexNormals();
 
-	  function mixColor(t){
-		// deep violet -> bright violet, with cyan only as a late highlight
-		var c1 = [109, 47, 214];
-		var c2 = [157, 92, 255];
-		var c3 = [73, 224, 210];
-		var r, g, b;
-		if (t < 0.8){
-		  var tt = t / 0.8;
-		  r = lerp(c1[0], c2[0], tt);
-		  g = lerp(c1[1], c2[1], tt);
-		  b = lerp(c1[2], c2[2], tt);
-		} else {
-		  var tt2 = (t - 0.8) / 0.2;
-		  r = lerp(c2[0], c3[0], tt2 * 0.35);
-		  g = lerp(c2[1], c3[1], tt2 * 0.35);
-		  b = lerp(c2[2], c3[2], tt2 * 0.35);
-		}
-		return Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b);
-	  }
-
-	  var targetProgress = 0;
-	  var progress = 0;
-	  var t0 = performance.now();
-
-	  function onScroll(){
-		var rect = stage.getBoundingClientRect();
-		var total = stage.offsetHeight - H;
-		var scrolled = -rect.top;
-		var p = total > 0 ? scrolled / total : 0;
-		p = Math.max(0, Math.min(1, p));
-		targetProgress = p;
-	  }
-	  window.addEventListener('scroll', onScroll, { passive: true });
-	  onScroll();
-
-	  function drawParticle(p, progress, time){
-		var eased = easeOutCubic(progress);
-		var r = lerp(p.rStart, p.rTarget, eased);
-		var wob = Math.sin(time * 0.0006 * p.wobbleSpeed + p.wobble) * (1 - eased) * 18;
-		var angle = p.angle + time * 0.00004 * (p.spin > 0 ? 1 : -1) * 6 + p.spin;
-		var cx = W / 2 + Math.cos(angle) * (r + wob);
-		var cy = H * 0.42 + Math.sin(angle) * (r + wob) * 0.7;
-
-		// Fade out as the solid crystal takes over in the final stretch of the scroll.
-		var formT = smoothstep(0.7, 1, progress);
-		var fade = 1 - formT;
-		if (fade <= 0.01) return;
-
-		var glow = (0.35 + eased * 0.65) * fade;
-		var color = mixColor(p.hueMix * 0.4 + eased * 0.6);
-		var size = p.size * (0.7 + eased * 0.8);
-
-		ctx.save();
-		ctx.translate(cx, cy);
-		ctx.rotate(angle);
-		ctx.shadowColor = 'rgba(' + color + ',' + glow + ')';
-		ctx.shadowBlur = 10 + eased * 14;
-		ctx.fillStyle = 'rgba(' + color + ',' + ((0.55 + eased * 0.4) * fade) + ')';
-		ctx.beginPath();
-		ctx.moveTo(0, -size * 1.6);
-		ctx.lineTo(size, 0);
-		ctx.lineTo(0, size * 1.6);
-		ctx.lineTo(-size, 0);
-		ctx.closePath();
-		ctx.fill();
-		ctx.restore();
-	  }
-
-	  function drawCrystalSolid(progress, time){
-		var formT = smoothstep(0.7, 1, progress);
-		if (formT <= 0.01) return;
-		var yaw = time * 0.00035;
-
-		var projected = [];
-		for (var vi = 0; vi < crystalVerts3D.length; vi++){
-		  projected.push(project3D(crystalVerts3D[vi], yaw));
-		}
-
-		var order = [];
-		for (var fi = 0; fi < crystalFaces.length; fi++){
-		  var f = crystalFaces[fi];
-		  var davg = (projected[f[0]].depth + projected[f[1]].depth + projected[f[2]].depth) / 3;
-		  order.push({ i: fi, d: davg });
-		}
-		order.sort(function(a, b){ return b.d - a.d; }); // farthest first, nearest drawn last (on top)
-
-		for (var oi = 0; oi < order.length; oi++){
-		  var faceIdx = order[oi].i;
-		  var face = crystalFaces[faceIdx];
-		  var p0 = projected[face[0]], p1 = projected[face[1]], p2 = projected[face[2]];
-		  var depthNear = 1 - ((p0.depth + p1.depth + p2.depth) / 3 + 1.6) / 3.2; // 1 = nearest
-
-		  ctx.beginPath();
-		  ctx.moveTo(W / 2 + p0.x, H * 0.42 + p0.y);
-		  ctx.lineTo(W / 2 + p1.x, H * 0.42 + p1.y);
-		  ctx.lineTo(W / 2 + p2.x, H * 0.42 + p2.y);
-		  ctx.closePath();
-
-		  var n = rotateToCamera(crystalFaceNormals[faceIdx], yaw);
-		  var diffuse = Math.max(vecDot(n, LIGHT_DIR), 0);
-		  var specular = Math.pow(Math.max(vecDot(n, HALF_VEC), 0), 42);
-		  var ambient = 0.32;
-		  var mixT = Math.min(1, ambient + diffuse * 0.75);
-
-		  var darkC = [58, 32, 128];
-		  var litC = [186, 148, 255];
-		  var baseR = lerp(darkC[0], litC[0], mixT);
-		  var baseG = lerp(darkC[1], litC[1], mixT);
-		  var baseB = lerp(darkC[2], litC[2], mixT);
-
-		  var shine = Math.min(1, specular * 1.4);
-		  var hiC = [232, 250, 255]; // icy-white shine highlight
-		  var fillR = Math.round(lerp(baseR, hiC[0], shine));
-		  var fillG = Math.round(lerp(baseG, hiC[1], shine));
-		  var fillB = Math.round(lerp(baseB, hiC[2], shine));
-
-		  ctx.fillStyle = 'rgba(' + fillR + ',' + fillG + ',' + fillB + ',' + (formT * 0.60) + ')';
-		  ctx.fill();
-
-		  ctx.strokeStyle = 'rgba(232,220,255,' + (formT * (0.16 + depthNear * 0.28 + shine * 0.4)) + ')';
-		  ctx.lineWidth = 1;
-		  ctx.stroke();
-		}
-	  }
-
-	  function drawCrystalWireframe(progress, time){
-		var formT = smoothstep(0.7, 1, progress);
-		if (formT <= 0.01) return;
-		var yaw = time * 0.00035;
-
-		for (var i = 0; i < crystalEdges.length; i++){
-		  var a = crystalVerts3D[crystalEdges[i][0]];
-		  var b = crystalVerts3D[crystalEdges[i][1]];
-		  var pa = project3D(a, yaw);
-		  var pb = project3D(b, yaw);
-		  var depthAvg = 1 - ((pa.depth + pb.depth) / 2 + 1.6) / 3.2;
-
-		  ctx.beginPath();
-		  ctx.moveTo(W / 2 + pa.x, H * 0.42 + pa.y);
-		  ctx.lineTo(W / 2 + pb.x, H * 0.42 + pb.y);
-		  ctx.strokeStyle = 'rgba(157,92,255,' + (formT * (0.12 + depthAvg * 0.22)) + ')';
-		  ctx.lineWidth = 1;
-		  ctx.stroke();
-		}
-	  }
-
-	  function drawCore(progress, time){
-		var eased = easeInOutCubic(progress);
-		if (eased <= 0) return;
-		var cx = W / 2, cy = H * 0.42;
-		var baseR = lerp(0, 130, eased);
-		var pulse = 1 + Math.sin(time * 0.002) * 0.04 * eased;
-		var r = baseR * pulse;
-
-		var grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-		grad.addColorStop(0, 'rgba(220,200,255,' + (0.4 * eased) + ')');
-		grad.addColorStop(0.35, 'rgba(157,92,255,' + (0.32 * eased) + ')');
-		grad.addColorStop(0.75, 'rgba(109,47,214,' + (0.14 * eased) + ')');
-		grad.addColorStop(1, 'rgba(109,47,214,0)');
-		ctx.fillStyle = grad;
-		ctx.beginPath();
-		ctx.arc(cx, cy, r, 0, Math.PI * 2);
-		ctx.fill();
-	  }
-
-	  function frame(time){
-		progress = lerp(progress, targetProgress, 0.08);
-		ctx.clearRect(0, 0, W, H);
-
-		drawCore(progress, time);
-		drawCrystalWireframe(progress, time);
-		drawCrystalSolid(progress, time);
-		for (var i = 0; i < particles.length; i++){
-		  drawParticle(particles[i], progress, time);
-		}
-
-		var termProgress = Math.max(0, Math.min(1, (progress - 0.45) / 0.5));
-		var termEase = easeOutCubic(termProgress);
-		terminal.style.opacity = termEase;
-		terminal.style.transform = 'translateY(' + (18 * (1 - termEase)) + 'px) scale(' + (0.94 + 0.06 * termEase) + ')';
-		terminal.style.pointerEvents = termEase > 0.05 ? 'auto' : 'none';
-
-		hint.style.opacity = Math.max(0, 1 - progress * 3);
-
-		requestAnimationFrame(frame);
-	  }
-
-	  if (reduceMotion){
-		terminal.style.opacity = 1;
-		terminal.style.transform = 'none';
-		terminal.style.pointerEvents = 'auto';
-		hint.style.display = 'none';
-	  } else {
-		requestAnimationFrame(frame);
-	  }
-
-	  // Hook points for existing WP/NFC login flow.
-	  // Replace with calls into the Aldric Voss dialogue / admin-ajax handlers.
-	  document.getElementById('nf-login-btn').addEventListener('click', function(){
-		window.location.href = '/login.php';
+	  const edgeGeo = new THREE.BufferGeometry().setFromPoints([v0, v1, v2, v0]);
+	  const edgeMat = new THREE.LineBasicMaterial({
+		color: 0xd8b8ff, transparent: true, opacity: 0.3,
 	  });
-	  document.getElementById('nf-register-btn').addEventListener('click', function(){
-		window.location.href = '/nfo.php';
+
+	  const mesh = new THREE.Mesh(geo, baseMaterial.clone());
+	  const edges = new THREE.Line(edgeGeo, edgeMat);
+	  mesh.add(edges);
+
+	  const scatterRadius = 5.5 + Math.random() * 3.5;
+	  const orbitAxis = new THREE.Vector3(
+		Math.random() - 0.5,
+		Math.random() - 0.5,
+		Math.random() - 0.5
+	  ).normalize();
+	  const orbitPhase = Math.random() * Math.PI * 2;
+	  const orbitSpeed = 0.25 + Math.random() * 0.25;
+
+	  const scatterEuler = new THREE.Euler(
+		(Math.random() - 0.5) * 0.9,
+		(Math.random() - 0.5) * 0.9,
+		(Math.random() - 0.5) * 0.9
+	  );
+
+	  shards.push({
+		mesh,
+		targetPos: centroid.clone(),
+		scatterRadius,
+		orbitAxis,
+		orbitPhase,
+		orbitSpeed,
+		scatterEuler,
+		orbitAccum: orbitPhase,
 	  });
-	})();
+
+	  crystalGroup.add(mesh);
+	});
+
+	// ---------- Faint inner glow sprite ----------
+	const glowCanvas = document.createElement('canvas');
+	glowCanvas.width = glowCanvas.height = 256;
+	const gctx = glowCanvas.getContext('2d');
+	const grad = gctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+	grad.addColorStop(0, 'rgba(180, 120, 255, 0.55)');
+	grad.addColorStop(0.5, 'rgba(120, 60, 220, 0.18)');
+	grad.addColorStop(1, 'rgba(60, 20, 120, 0)');
+	gctx.fillStyle = grad;
+	gctx.fillRect(0, 0, 256, 256);
+	const glowTexture = new THREE.CanvasTexture(glowCanvas);
+	const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+	  map: glowTexture,
+	  blending: THREE.AdditiveBlending,
+	  depthWrite: false,
+	  transparent: true,
+	  opacity: 0,
+	}));
+	glowSprite.scale.set(7, 7, 1);
+	scene.add(glowSprite);
+
+	// ---------- Layout: crystal sits at H * 0.42 ----------
+	function layoutCrystal() {
+	  const w = window.innerWidth;
+	  const h = window.innerHeight;
+	  const centerScreenY = h * 0.4;
+	  const centerScreenX = w * 0.505; 
+	  
+	  const dy = centerScreenY - h / 2;
+	  const dx = centerScreenX - w / 2;
+	   
+	  const vFovRad = (camera.fov * Math.PI) / 180;
+	  const worldPerPixel = (2 * Math.tan(vFovRad / 2) * camera.position.z) / h;
+	  
+	  camera.lookAt(dx * worldPerPixel, dy * worldPerPixel, 0);
+	}
+
+	function onResize() {
+	  const w = window.innerWidth;
+	  const h = window.innerHeight;
+	  renderer.setSize(w, h);
+	  camera.aspect = w / h;
+	  camera.updateProjectionMatrix();
+	  layoutCrystal();
+	}
+	window.addEventListener('resize', onResize);
+	onResize();
+
+	// ---------- Scroll timing ----------
+	// Choreography:
+	//   rawP 0.00 -> 0.55   : crystal assembles (p goes 0 -> 1)
+	//   rawP 0.52           : crystal reaches ~95% assembly
+	//   rawP 0.52 -> 0.75   : ARC panel fades in
+	//   rawP 0.75+          : ARC fully visible, crystal fully assembled
+	//
+	// Crystal p is the *linear* assembly progress; the shards use `p` directly.
+	// Note: this is the raw normalized scroll in the stage (not smoothed).
+	const CRYSTAL_END = 0.55;         // crystal fully assembled at this rawP
+	const ARC_START   = 0.52;         // ARC starts fading when rawP hits this
+	const ARC_END     = 0.75;         // ARC fully visible at this rawP
+
+	let targetProgress = 0;
+	let progress = 0;
+
+	function onScroll() {
+	  const maxScroll = stage.offsetHeight - window.innerHeight;
+	  const rawP = maxScroll > 0
+		? Math.max(0, Math.min(1, window.scrollY / maxScroll))
+		: 0;
+
+	  // Crystal assembly: 0 -> 1 over [0, CRYSTAL_END]
+	  targetProgress = Math.max(0, Math.min(1, rawP / CRYSTAL_END));
+	}
+	window.addEventListener('scroll', onScroll, { passive: true });
+	onScroll();
+
+	// ---------- Animation ----------
+	const clock = new THREE.Clock();
+	const scatterQuat = new THREE.Quaternion();
+	const assembledQuat = new THREE.Quaternion();
+
+	let crystalSpinAngle = 0;
+	let wobblePhase = 0;
+	let pulsePhase = 0;
+
+	function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+	function animate() {
+	  requestAnimationFrame(animate);
+
+	  const delta = Math.min(clock.getDelta(), 0.1);
+	  const p = progress;
+
+	  // Spin/wobble/pulse: delta-accumulated so scroll-speed changes and idle
+	  // time never cause a jump.
+	  const spinSpeed = 0.3 + p * 0.3;
+	  crystalSpinAngle += delta * spinSpeed;
+	  wobblePhase += delta;
+	  pulsePhase += delta;
+
+	  crystalGroup.rotation.y = crystalSpinAngle;
+	  crystalGroup.rotation.x = Math.sin(wobblePhase * 0.7) * 0.06 * p;
+	  crystalGroup.rotation.z = Math.cos(wobblePhase * 0.5) * 0.04 * p;
+	  const pulse = 1 + Math.sin(pulsePhase * 1.5) * 0.015 * p;
+	  crystalGroup.scale.setScalar(pulse);
+
+	  shards.forEach((s) => {
+		s.orbitAccum += delta * s.orbitSpeed;
+		const local = new THREE.Vector3(
+		  Math.cos(s.orbitAccum) * s.scatterRadius,
+		  Math.sin(s.orbitAccum) * s.scatterRadius,
+		  0
+		);
+		local.applyAxisAngle(s.orbitAxis, s.orbitAxis.x * 1.7);
+		const scatteredPos = local;
+
+		scatterQuat.setFromEuler(s.scatterEuler);
+
+		const e = p;
+		s.mesh.position.lerpVectors(scatteredPos, s.targetPos, e);
+		s.mesh.quaternion.slerpQuaternions(scatterQuat, assembledQuat, e);
+		s.mesh.scale.setScalar(0.85 + e * 0.15);
+
+		const mat = s.mesh.material;
+		mat.opacity = 0.55 + e * 0.45;
+		mat.emissiveIntensity = 0.4 + e * 0.9;
+		mat.color.setHSL(0.73, 0.75, 0.45 + e * 0.15);
+
+		if (s.mesh.children[0]) {
+		  s.mesh.children[0].material.opacity = 0.2 + e * 0.55;
+		}
+	  });
+
+	  glowSprite.material.opacity = Math.max(0, (p - 0.4) * 1.2);
+
+	  // Smooth the visual progress toward targetProgress.
+	  progress += (targetProgress - progress) * Math.min(1, delta * 10);
+
+	  // ---- ARC panel timing (reads raw scroll, not smoothed p) ----
+	  const maxScroll = stage.offsetHeight - window.innerHeight;
+	  const rawP = maxScroll > 0
+		? Math.max(0, Math.min(1, window.scrollY / maxScroll))
+		: 0;
+	  const termProgress = Math.max(0, Math.min(1, (rawP - ARC_START) / (ARC_END - ARC_START)));
+	  const termEase = easeOutCubic(termProgress);
+	  terminal.style.opacity = termEase;
+	  terminal.style.transform =
+		'translateY(' + (18 * (1 - termEase)) + 'px) scale(' + (0.94 + 0.06 * termEase) + ')';
+	  terminal.style.pointerEvents = termEase > 0.05 ? 'auto' : 'none';
+
+	  // Scroll hint: fades out over the first ~33% of scroll.
+	  hint.style.opacity = Math.max(0, 1 - rawP * 3);
+
+	  renderer.render(scene, camera);
+	}
+
+	if (reduceMotion) {
+	  progress = 1;
+	  terminal.style.opacity = 1;
+	  terminal.style.transform = 'none';
+	  terminal.style.pointerEvents = 'auto';
+	  hint.style.display = 'none';
+	  shards.forEach((s) => {
+		s.mesh.position.copy(s.targetPos);
+		s.mesh.quaternion.copy(assembledQuat);
+		s.mesh.scale.setScalar(1);
+		const mat = s.mesh.material;
+		mat.opacity = 1;
+		mat.emissiveIntensity = 1.3;
+		mat.color.setHSL(0.73, 0.75, 0.6);
+		if (s.mesh.children[0]) s.mesh.children[0].material.opacity = 0.75;
+	  });
+	  glowSprite.material.opacity = 0.72;
+	  renderer.render(scene, camera);
+	} else {
+	  requestAnimationFrame(animate);
+	}
+
+	// Hook points for the existing WP/NFC login flow — unchanged.
+	document.getElementById('nf-login-btn').addEventListener('click', function () {
+	  window.location.href = '/login.php';
+	});
+	document.getElementById('nf-register-btn').addEventListener('click', function () {
+	  window.location.href = '/info.php';
+	});
 	</script>
 
 	</body>
 </html>
-HTML;
-        exit;
-   }
-});
