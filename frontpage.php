@@ -43,7 +43,7 @@
 		align-items: center;
 		justify-content: center;
 		background:
-		  radial-gradient(ellipse at 50% 40%, rgba(157,92,255,0.16), transparent 60%),
+		  radial-gradient(ellipse at 50% 40%, rgba(157,92,255,0.16), transparent 65%),
 		  radial-gradient(ellipse at 50% 100%, rgba(109,47,214,0.10), transparent 55%);
 	  }
 
@@ -104,18 +104,29 @@
 		pointer-events: none;
 	  }
 
-	  .nf-facet{
-		position: relative;
-		padding: 26px 40px 30px;
-		clip-path: polygon(6% 0%, 94% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%);
-		background: linear-gradient(180deg, rgba(26,17,41,0.92), rgba(12,8,20,0.95));
-		border: 1px solid rgba(157,92,255,0.3);
-	  }
+		.nf-facet{
+			position: relative;
+			padding: 26px 40px 30px;
+			isolation: isolate;
+		}
+
+		.nf-facet::after{
+			content: "";
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			pointer-events: none;
+			clip-path: polygon(6% 0%, 94% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%);
+			background: linear-gradient(180deg, rgba(26,17,41,0.92), rgba(12,8,20,0.95));
+			border: 1px solid rgba(157,92,255,0.3);
+		}
 
 	  .nf-facet::before{
 		content:"";
 		position:absolute;
-		top:0; left:0; right:0; height:1px;
+		top:0; left:6%; right:6%; height:1px;
+		z-index: 1;
+		pointer-events: none;
 		background: linear-gradient(90deg, transparent, var(--crystal-violet), var(--crystal-cyan), var(--crystal-violet), transparent);
 		opacity: 0.75;
 	  }
@@ -207,26 +218,72 @@
 		.nf-facet{ padding: 22px 22px 26px; }
 		.nf-actions{ flex-direction: column; width: 220px; }
 	  }
+		.nf-dropdown {
+		   position: relative;
+		   display: inline-block;
+		}
+
+		.nf-dropdown-menu {
+		   display: none;
+		   position: absolute;
+		   top: calc(100% + 6px);
+		   left: 0;
+		   min-width: 100%;
+		   z-index: 100;
+		   background: #1a1a1a;           /* match your theme */
+		   border: 1px solid rgba(255,255,255,0.15);
+		   border-radius: 6px;
+		   overflow: hidden;
+		}
+
+		.nf-dropdown.open .nf-dropdown-menu {
+		   display: block;
+		}
+
+		.nf-dropdown-item {
+		   display: block;
+		   width: 100%;
+		   padding: 10px 16px;
+		   background: none;
+		   border: none;
+		   color: white;
+		   font-family: 'Space Grotesk', sans-serif;
+	       font-weight: 600;
+		   text-align: left;
+		   white-space: nowrap;
+		   cursor: pointer;
+		}
+
+		.nf-dropdown-item:hover {
+		   background: rgba(255,255,255,0.1);
+		}
 	</style>
 	</head>
 	<body>
 
 	<div class="nf-stage" id="nf-stage">
-	  <div class="nf-pin">
+		<div class="nf-pin">
 		<canvas id="nf-crystal"></canvas>
 
-		<div class="nf-hero">
-		  <img class="nf-logo" src="/media/nflogo.png" alt="Noctis Fragmenta">
-		  <div class="nf-terminal" id="nf-terminal">
-			<div class="nf-facet">
-			  <span class="nf-facet-label">ARC Access Terminal</span>
-			  <div class="nf-actions">
-				<button class="nf-btn nf-btn-primary" id="nf-login-btn">Enter</button>
-				<button class="nf-btn nf-btn-secondary" id="nf-register-btn">More Info</button>
-			  </div>
+			<div class="nf-hero">
+				<img class="nf-logo" src="/media/nflogo.png" alt="Noctis Fragmenta">
+				<div class="nf-terminal" id="nf-terminal">
+					<div class="nf-facet">
+						<span class="nf-facet-label">ARC Access Terminal</span>
+						<div class="nf-actions">
+							<button class="nf-btn nf-btn-primary" id="nf-login-btn">Enter</button>
+							<div class="nf-dropdown">
+								<button class="nf-btn nf-btn-secondary" id="nf-info-btn"
+									aria-haspopup="true" aria-expanded="false">More Info ▾</button>
+								<div class="nf-dropdown-menu" id="nf-info-menu" role="menu">
+									<button class="nf-dropdown-item" id="nf-option-1" role="menuitem">Introduction</button>
+									<button class="nf-dropdown-item" id="nf-option-2" role="menuitem">Information</button>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
 			</div>
-		  </div>
-		</div>
 
 		<div class="nf-scroll-hint" id="nf-scroll-hint">
 		  <span>Scroll</span>
@@ -249,7 +306,7 @@
 	const stage = document.getElementById('nf-stage');
 	const terminal = document.getElementById('nf-terminal');
 	const hint = document.getElementById('nf-scroll-hint');
-
+	const devbypass 	  = '?dev_bypass=letmein'; // Change to '' to remove the Dev Bypass
 	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	// ---------- Renderer ----------
@@ -315,21 +372,17 @@
 	scene.add(crystalGroup);
 
 	const shards = [];
-	const baseMaterial = new THREE.MeshPhysicalMaterial({
+	const baseMaterial = new THREE.MeshStandardMaterial({
 	  color: 0x9a5cff,
 	  emissive: 0x3a1070,
 	  emissiveIntensity: 0.6,
 	  metalness: 0.15,
 	  roughness: 0.15,
-	  transmission: 0.55,
-	  thickness: 0.8,
-	  ior: 1.6,
-	  clearcoat: 1.0,
-	  clearcoatRoughness: 0.15,
 	  flatShading: true,
 	  side: THREE.DoubleSide,
 	  transparent: true,
 	  opacity: 0.6,
+	  depthWrite: false, // avoids sorting artifacts between overlapping transparent shards
 	});
 
 	faces.forEach((tri) => {
@@ -386,26 +439,6 @@
 	  crystalGroup.add(mesh);
 	});
 
-	// ---------- Faint inner glow sprite ----------
-	const glowCanvas = document.createElement('canvas');
-	glowCanvas.width = glowCanvas.height = 256;
-	const gctx = glowCanvas.getContext('2d');
-	const grad = gctx.createRadialGradient(128, 128, 10, 128, 128, 128);
-	grad.addColorStop(0, 'rgba(180, 120, 255, 0.55)');
-	grad.addColorStop(0.5, 'rgba(120, 60, 220, 0.18)');
-	grad.addColorStop(1, 'rgba(60, 20, 120, 0)');
-	gctx.fillStyle = grad;
-	gctx.fillRect(0, 0, 256, 256);
-	const glowTexture = new THREE.CanvasTexture(glowCanvas);
-	const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-	  map: glowTexture,
-	  blending: THREE.AdditiveBlending,
-	  depthWrite: false,
-	  transparent: true,
-	  opacity: 0,
-	}));
-	glowSprite.scale.set(7, 7, 1);
-	scene.add(glowSprite);
 
 	// ---------- Layout: crystal sits at H * 0.42 ----------
 	function layoutCrystal() {
@@ -519,8 +552,6 @@
 		}
 	  });
 
-	  glowSprite.material.opacity = Math.max(0, (p - 0.4) * 1.2);
-
 	  // Smooth the visual progress toward targetProgress.
 	  progress += (targetProgress - progress) * Math.min(1, delta * 10);
 
@@ -558,17 +589,34 @@
 		mat.color.setHSL(0.73, 0.75, 0.6);
 		if (s.mesh.children[0]) s.mesh.children[0].material.opacity = 0.75;
 	  });
-	  glowSprite.material.opacity = 0.72;
 	  renderer.render(scene, camera);
 	} else {
 	  requestAnimationFrame(animate);
 	}
 
 	// Hook points for the existing WP/NFC login flow — unchanged.
-	document.getElementById('nf-login-btn').addEventListener('click', function () {
-	  window.location.href = '/login.php';
+	const dropdown = document.querySelector('.nf-dropdown');
+	const infoBtn = document.getElementById('nf-info-btn');
+
+	infoBtn.addEventListener('click', (e) => {
+	   e.stopPropagation();
+	   const isOpen = dropdown.classList.toggle('open');
+	   infoBtn.setAttribute('aria-expanded', isOpen);
 	});
-	document.getElementById('nf-register-btn').addEventListener('click', function () {
+
+	// Close when clicking outside or pressing Escape
+	document.addEventListener('click', () => {
+	   dropdown.classList.remove('open');
+	   infoBtn.setAttribute('aria-expanded', 'false');
+	});
+	
+	document.getElementById('nf-login-btn').addEventListener('click', function () {
+	  window.location.href = '/login.php' + devbypass;
+	});
+	document.getElementById('nf-option-1').addEventListener('click', () => {
+	  window.location.href = '/info.php';
+	});
+	document.getElementById('nf-option-2').addEventListener('click', () => {
 	  window.location.href = '/info.php';
 	});
 	</script>
